@@ -1,0 +1,79 @@
+# Builds both apps and runs their unit tests on every push and pull request.
+# Actions are pinned to full commit hashes; the comment shows the version.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iOS build and tests
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: DSP tests with swift test
+        run: scripts/test-ios-dsp.sh
+
+      - name: Pick an iPhone simulator
+        id: sim
+        # Ask Xcode which simulators this scheme can run on, so the pick
+        # always matches the installed Xcode, and take the first iPhone.
+        run: |
+          # awk reads everything (no early exit), so the pipe never breaks.
+          udid=$(xcodebuild -showdestinations -project ios/PocketStudio.xcodeproj -scheme PocketStudio 2>/dev/null \
+            | awk '/Ineligible destinations/ { stop = 1 }
+                   !stop && !found && /platform:iOS Simulator/ && /name:iPhone/ {
+                     sub(/.*id:/, ""); sub(/,.*/, ""); print; found = 1 }')
+          if [ -z "$udid" ]; then echo "No iPhone simulator found"; exit 1; fi
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Build app and run tests on the simulator
+        run: |
+          xcodebuild test \
+            -project ios/PocketStudio.xcodeproj \
+            -scheme PocketStudio \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+  android:
+    name: Android build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the Gradle wrapper is genuine
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Install the Android SDK parts this project needs
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" > /dev/null
+
+      - name: Build and run unit tests
+        run: ./gradlew assembleDebug testDebugUnitTest --console=plain

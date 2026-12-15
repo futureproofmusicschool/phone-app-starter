@@ -1,0 +1,45 @@
+# macOS
+.DS_Store
+
+# Xcode and Swift build products
+build/
+DerivedData/
+ios/.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Apple signing files (never commit these)
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.certSigningRequest
+
+# Android and Gradle build products
+.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+.kotlin/
+local.properties
+captures/
+*.apk
+*.aab
+*.idsig
+.externalNativeBuild/
+.cxx/
+
+# Android signing files and secrets (never commit these)
+*.jks
+*.keystore
+keystore.properties
+
+# Editors
+.idea/
+*.iml
+.vscode/
