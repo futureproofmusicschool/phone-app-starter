@@ -14,7 +14,13 @@ struct PocketStudioApp: App {
                 .preferredColorScheme(.dark)
         }
         .onChange(of: scenePhase) { _, phase in
-            audio.setAppActive(phase == .active)
+            // .inactive (Control Center, app switcher, an incoming call
+            // banner) is ignored on purpose: nothing should stop for it.
+            switch phase {
+            case .background: audio.setInBackground(true)
+            case .active: audio.setInBackground(false)
+            default: break
+            }
         }
     }
 }

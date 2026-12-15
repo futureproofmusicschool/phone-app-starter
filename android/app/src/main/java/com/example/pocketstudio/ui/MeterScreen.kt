@@ -38,7 +38,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun MeterScreen(micAllowed: Boolean, onAskForMic: () -> Unit) {
+fun MeterScreen(micStatus: MicStatus, onAskForMic: () -> Unit) {
     val level by MicEngine.levelDb.collectAsStateWithLifecycle()
     val peak by MicEngine.peakDb.collectAsStateWithLifecycle()
     val response by MicEngine.response.collectAsStateWithLifecycle()
@@ -52,7 +52,7 @@ fun MeterScreen(micAllowed: Boolean, onAskForMic: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (!micAllowed) MicNeeded(onAskForMic)
+        MicNotices(micStatus, onAskForMic)
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

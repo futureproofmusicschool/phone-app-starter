@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
 private const val IN_TUNE_CENTS = 5.0
 
 @Composable
-fun TunerScreen(micAllowed: Boolean, onAskForMic: () -> Unit) {
+fun TunerScreen(micStatus: MicStatus, onAskForMic: () -> Unit) {
     val note by MicEngine.note.collectAsStateWithLifecycle()
     val pitch by MicEngine.pitch.collectAsStateWithLifecycle()
     val a4 by MicEngine.a4.collectAsStateWithLifecycle()
@@ -69,7 +69,7 @@ fun TunerScreen(micAllowed: Boolean, onAskForMic: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (!micAllowed) MicNeeded(onAskForMic)
+        MicNotices(micStatus, onAskForMic)
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -144,17 +144,38 @@ private fun CentsNeedle(cents: Double?) {
     }
 }
 
-/** Shown when the microphone is not allowed yet. */
+enum class MicStatus { ALLOWED, ASK, OPEN_SETTINGS }
+
+/** Messages about the microphone, shown at the top of the Tuner and Meter. */
 @Composable
-fun MicNeeded(onAskForMic: () -> Unit) {
-    Panel {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Microphone is off", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.text)
-            Text(
-                "The tuner and meter need the microphone. Nothing is recorded or sent anywhere.",
-                fontSize = 16.sp, color = Palette.textMuted,
-            )
-            BigButton("Allow microphone", onAskForMic, fill = Palette.accent, textColor = Palette.background)
+fun MicNotices(status: MicStatus, onAskForMic: () -> Unit) {
+    val startFailed by MicEngine.startFailed.collectAsStateWithLifecycle()
+    when {
+        status != MicStatus.ALLOWED -> Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Microphone is off", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.text)
+                Text(
+                    if (status == MicStatus.OPEN_SETTINGS) {
+                        "The tuner and meter need the microphone. Open Settings, tap Permissions, then Microphone, and choose Allow."
+                    } else {
+                        "The tuner and meter need the microphone. Nothing is recorded or sent anywhere."
+                    },
+                    fontSize = 16.sp, color = Palette.textMuted,
+                )
+                BigButton(
+                    if (status == MicStatus.OPEN_SETTINGS) "Open Settings" else "Allow microphone",
+                    onAskForMic, fill = Palette.accent, textColor = Palette.background,
+                )
+            }
+        }
+        startFailed -> Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Could not start the microphone", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.text)
+                Text(
+                    "Another app may be using it. Close other recording apps or end a call, then switch tabs and come back.",
+                    fontSize = 16.sp, color = Palette.textMuted,
+                )
+            }
         }
     }
 }

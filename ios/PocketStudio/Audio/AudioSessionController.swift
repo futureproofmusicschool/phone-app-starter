@@ -21,15 +21,10 @@ import AVFoundation
 final class AudioSessionController {
     static let shared = AudioSessionController()
 
-    enum Use {
-        /// Metronome only: output, mixes with music from other apps.
-        case playback
-        /// Tuner or meter: microphone in, metronome may still play out.
-        case measurement
-    }
-
-    /// Called when a phone call or alarm takes the audio away.
-    var onInterruptionBegan: [() -> Void] = []
+    /// Called when a phone call or alarm takes the audio away. The Bool is
+    /// true when iOS says this is only a note that the app was suspended
+    /// earlier, which is not a real interruption.
+    var onInterruptionBegan: [(Bool) -> Void] = []
     /// Called when the interruption ends. The Bool says whether the
     /// system suggests resuming.
     var onInterruptionEnded: [(Bool) -> Void] = []
@@ -38,7 +33,8 @@ final class AudioSessionController {
     /// Called after the system resets its media services (rare).
     var onMediaServicesReset: [() -> Void] = []
 
-    private(set) var currentUse: Use?
+    /// What the session is set up for right now.
+    private(set) var currentUse: SessionUse = .off
     private var observers: [NSObjectProtocol] = []
 
     private init() {
@@ -47,14 +43,16 @@ final class AudioSessionController {
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
             let typeValue = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let optionsValue = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let reasonValue = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
             MainActor.assumeIsolated {
                 guard let self, let typeValue, let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
                 switch type {
                 case .began:
                     // The system has switched our session off. Forget the
                     // current use so the next activate() really turns it on.
-                    self.currentUse = nil
-                    self.onInterruptionBegan.forEach { $0() }
+                    let wasSuspended = reasonValue.flatMap { AVAudioSession.InterruptionReason(rawValue: $0) } == .appWasSuspended
+                    if !wasSuspended { self.currentUse = .off }
+                    self.onInterruptionBegan.forEach { $0(wasSuspended) }
                 case .ended:
                     let resume = AVAudioSession.InterruptionOptions(rawValue: optionsValue).contains(.shouldResume)
                     self.onInterruptionEnded.forEach { $0(resume) }
@@ -74,10 +72,9 @@ final class AudioSessionController {
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let use = self.currentUse {
-                    self.currentUse = nil
-                    self.activate(for: use)
-                }
+                let use = self.currentUse
+                self.currentUse = .off
+                if use != .off { self.activate(for: use) }
                 self.onMediaServicesReset.forEach { $0() }
             }
         })
@@ -85,10 +82,13 @@ final class AudioSessionController {
 
     /// Sets the category for what the app is doing and turns the session on.
     @discardableResult
-    func activate(for use: Use) -> Bool {
+    func activate(for use: SessionUse) -> Bool {
         let session = AVAudioSession.sharedInstance()
         do {
             switch use {
+            case .off:
+                deactivate()
+                return true
             case .playback:
                 try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             case .measurement:
@@ -111,7 +111,7 @@ final class AudioSessionController {
     /// Lets other apps' audio return to full volume when nothing is playing.
     func deactivate() {
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
-        currentUse = nil
+        currentUse = .off
     }
 
     /// Asks for microphone access the first time. Returns whether allowed.

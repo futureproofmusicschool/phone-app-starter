@@ -16,6 +16,8 @@ struct TunerView: View {
             VStack(spacing: 20) {
                 if permission == .denied {
                     MicDeniedNotice()
+                } else if mic.startFailed {
+                    MicStartFailedNotice()
                 }
                 noteDisplay
                 CentsNeedle(cents: mic.note?.cents, inTune: inTuneCents)
@@ -118,6 +120,22 @@ private struct CentsNeedle: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Shown when the microphone is allowed but could not be started, for
+/// example because another app is using it.
+struct MicStartFailedNotice: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Could not start the microphone")
+                .font(.headline)
+                .foregroundStyle(Theme.text)
+            Text("Another app may be using it. Close other recording apps or end a call, then switch tabs and come back.")
+                .font(.body)
+                .foregroundStyle(Theme.textMuted)
+        }
+        .panel()
     }
 }
 

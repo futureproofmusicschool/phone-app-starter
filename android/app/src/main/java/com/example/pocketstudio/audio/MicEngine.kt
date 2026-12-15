@@ -21,6 +21,7 @@ import com.example.pocketstudio.dsp.SoundLevelMeter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class MicMode { TUNER, METER }
 
@@ -43,7 +44,12 @@ object MicEngine {
     private val _calibrationOffset = MutableStateFlow(SoundLevelMeter.DEFAULT_CALIBRATION_OFFSET)
     val calibrationOffset: StateFlow<Double> = _calibrationOffset.asStateFlow()
 
-    @Volatile private var running = false
+    /** True when the microphone could not be opened (for example, in use by a call). */
+    private val _startFailed = MutableStateFlow(false)
+    val startFailed: StateFlow<Boolean> = _startFailed.asStateFlow()
+
+    /** Each recording thread gets its own flag, so two can never overlap. */
+    private var runFlag: AtomicBoolean? = null
     @Volatile private var resetPeakRequested = false
     private var thread: Thread? = null
 
@@ -68,14 +74,17 @@ object MicEngine {
     @Synchronized
     fun start(context: Context, mode: MicMode) {
         stop()
-        running = true
+        _startFailed.value = false
+        val flag = AtomicBoolean(true)
+        runFlag = flag
         val source = pickSource(context)
-        thread = Thread({ loop(mode, source) }, "mic-analysis").also { it.start() }
+        thread = Thread({ loop(mode, source, flag) }, "mic-analysis").also { it.start() }
     }
 
     @Synchronized
     fun stop() {
-        running = false
+        runFlag?.set(false)
+        runFlag = null
         thread?.join(500)
         thread = null
         _pitch.value = null
@@ -106,9 +115,13 @@ object MicEngine {
         return null
     }
 
-    private fun loop(mode: MicMode, source: Int) {
+    private fun loop(mode: MicMode, source: Int, flag: AtomicBoolean) {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
-        val record = openRecorder(source) ?: run { running = false; return }
+        val record = openRecorder(source)
+        if (record == null) {
+            if (flag.get()) _startFailed.value = true
+            return
+        }
         val sampleRate = record.sampleRate.toDouble()
         val detector = PitchDetector(sampleRate)
         val window = PitchDetector.recommendedWindow(sampleRate)
@@ -120,9 +133,16 @@ object MicEngine {
         val chunk = FloatArray(1024)
         try {
             record.startRecording()
-            while (running) {
+            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                if (flag.get()) _startFailed.value = true
+                return
+            }
+            while (flag.get()) {
                 val n = record.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
-                if (n <= 0) break
+                if (n <= 0) {
+                    if (flag.get()) _startFailed.value = true
+                    break
+                }
                 when (mode) {
                     MicMode.TUNER -> {
                         // Slide the newest samples into the end of the window.
@@ -133,6 +153,7 @@ object MicEngine {
                         if (filled == window && sinceAnalysis >= sampleRate * 0.05) {
                             sinceAnalysis = 0
                             val result = detector.detect(ring)
+                            if (!flag.get()) break
                             _pitch.value = result
                             _note.value = result?.let { NoteNaming.reading(it.frequency, _a4.value) }
                         }
@@ -145,14 +166,21 @@ object MicEngine {
                         sinceMeterUpdate += n
                         if (sinceMeterUpdate >= sampleRate / 15) {
                             sinceMeterUpdate = 0
+                            if (!flag.get()) break
                             _levelDb.value = level
                             _peakDb.value = meter.peakDb
                         }
                     }
                 }
             }
+        } catch (e: RuntimeException) {
+            if (flag.get()) _startFailed.value = true
         } finally {
-            record.stop()
+            try {
+                record.stop()
+            } catch (e: IllegalStateException) {
+                // Never started.
+            }
             record.release()
         }
     }

@@ -41,6 +41,7 @@ class PitchDetector(
     private val maxLag = ceil(sampleRate / minFrequency).toInt()
     private val diff = DoubleArray(maxLag + 2)
     private val cmnd = DoubleArray(maxLag + 2)
+    private var x = DoubleArray(0)
 
     /** Returns null for silence, noise, or anything without a clear pitch. */
     fun detect(samples: FloatArray): PitchResult? {
@@ -51,18 +52,27 @@ class PitchDetector(
 
         // Silence gate.
         var energy = 0.0
-        for (s in samples) energy += s.toDouble() * s.toDouble()
+        for (v in samples) energy += v.toDouble() * v.toDouble()
         val rms = sqrt(energy / n)
         if (rms <= 0.0 || 20 * log10(rms) <= silenceThresholdDb) return null
 
-        // Step 1: difference function.
+        // Step 1: difference function, the same way as the iPhone version.
+        // d(tau) = sum (x[j] - x[j+tau])^2
+        //        = energy of x[0 until W] + energy of x[tau until tau+W] - 2 * correlation
+        // The samples are converted to Double once, and the shifted energy is
+        // updated by one sample per lag instead of being summed again.
+        if (x.size != n) x = DoubleArray(n)
+        for (i in 0 until n) x[i] = samples[i].toDouble()
+        var energyStart = 0.0
+        for (j in 0 until window) energyStart += x[j] * x[j]
+        var energyShifted = energyStart
         for (tau in 1..maxLag + 1) {
-            var sum = 0.0
-            for (j in 0 until window) {
-                val d = samples[j].toDouble() - samples[j + tau].toDouble()
-                sum += d * d
-            }
-            diff[tau] = sum
+            val outgoing = x[tau - 1]
+            val incoming = x[tau + window - 1]
+            energyShifted += incoming * incoming - outgoing * outgoing
+            var corr = 0.0
+            for (j in 0 until window) corr += x[j] * x[j + tau]
+            diff[tau] = max(0.0, energyStart + energyShifted - 2 * corr)
         }
 
         // Step 2: cumulative mean normalised difference.

@@ -4,7 +4,7 @@
 # Xcode and Swift build products
 build/
 DerivedData/
-ios/.build/
+.build/
 .swiftpm/
 *.xcuserstate
 xcuserdata/
@@ -43,3 +43,7 @@ keystore.properties
 .idea/
 *.iml
 .vscode/
+
+# Copies made by scripts/test-ios-dsp.sh
+ios/DSPTestPackage/Sources/
+ios/DSPTestPackage/Tests/

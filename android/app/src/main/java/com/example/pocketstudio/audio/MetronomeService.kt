@@ -4,6 +4,11 @@
 //
 // It also stops the metronome when headphones are unplugged, so it does
 // not suddenly play out loud from the speaker.
+//
+// Order matters: Android crashes an app whose service is stopped before it
+// has called startForeground. So nothing else ever stops this service. It
+// first goes into the foreground, then watches the metronome and stops
+// itself once the clicks have stopped.
 package com.example.pocketstudio.audio
 
 import android.app.Notification
@@ -22,6 +27,11 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.example.pocketstudio.MainActivity
 import com.example.pocketstudio.R
 
@@ -32,12 +42,19 @@ class MetronomeService : Service() {
         }
     }
     private var receiverRegistered = false
+    private val scope = MainScope()
+    private var watcher: Job? = null
+    private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (intent?.action == ACTION_STOP) {
             MetronomePlayer.stop(this)
+            // Only reached from our own notification, so normally the
+            // watcher below is running and will close the service.
+            if (watcher == null) stopSelf(startId)
             return START_NOT_STICKY
         }
         createChannel()
@@ -54,13 +71,26 @@ class MetronomeService : Service() {
             )
             receiverRegistered = true
         }
-        // If the metronome was stopped before this service got going, leave.
-        if (!MetronomePlayer.isPlaying.value) stopSelf()
+        // Now that we are in the foreground it is safe to stop. Leave as soon
+        // as the metronome is not playing (straight away if it already
+        // stopped before this service got going).
+        if (watcher == null) {
+            watcher = scope.launch {
+                while (true) {
+                    MetronomePlayer.isPlaying.first { !it }
+                    // Fails if Start was pressed again in the meantime; then
+                    // keep running and wait for the next stop.
+                    if (stopSelfResult(lastStartId)) break
+                    MetronomePlayer.isPlaying.first { it }
+                }
+            }
+        }
         // Do not restart by itself after the system kills the app.
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        scope.cancel()
         if (receiverRegistered) unregisterReceiver(becomingNoisy)
         receiverRegistered = false
         super.onDestroy()
@@ -112,8 +142,5 @@ class MetronomeService : Service() {
             ContextCompat.startForegroundService(context, Intent(context, MetronomeService::class.java))
         }
 
-        fun stop(context: Context) {
-            context.stopService(Intent(context, MetronomeService::class.java))
-        }
     }
 }

@@ -2,10 +2,14 @@
 package com.example.pocketstudio
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,11 +34,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.pocketstudio.audio.MicEngine
 import com.example.pocketstudio.audio.MicMode
 import com.example.pocketstudio.ui.MeterScreen
+import com.example.pocketstudio.ui.MicStatus
 import com.example.pocketstudio.ui.MetronomeScreen
 import com.example.pocketstudio.ui.Palette
 import com.example.pocketstudio.ui.PocketStudioTheme
@@ -60,11 +67,37 @@ private enum class Tab(val label: String, val icon: Int) {
 private fun PocketStudioApp() {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.METRONOME) }
-    var micAllowed by rememberSaveable {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    val activity = LocalActivity.current
+    fun hasMic() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    var micAllowed by remember { mutableStateOf(hasMic()) }
+    // After "Don't allow" twice (or "Don't ask again"), Android stops
+    // showing the question, so the button opens the app's settings instead.
+    var mustUseSettings by rememberSaveable { mutableStateOf(false) }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micAllowed = granted
+        mustUseSettings = !granted && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
     }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micAllowed = it }
-    val askForMic = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }
+    val askForMic = {
+        if (mustUseSettings) {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+            )
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    // Check again every time the app comes back, for example from Settings.
+    LifecycleResumeEffect(Unit) {
+        micAllowed = hasMic()
+        if (micAllowed) mustUseSettings = false
+        onPauseOrDispose { }
+    }
+    val micStatus = when {
+        micAllowed -> MicStatus.ALLOWED
+        mustUseSettings -> MicStatus.OPEN_SETTINGS
+        else -> MicStatus.ASK
+    }
 
     // The microphone runs only while the Tuner or Meter tab is showing and
     // the app is in front. Leaving the tab or the app turns it off.
@@ -87,7 +120,7 @@ private fun PocketStudioApp() {
                         selected = tab == t,
                         onClick = {
                             tab = t
-                            if (t != Tab.METRONOME && !micAllowed) askForMic()
+                            if (t != Tab.METRONOME && micStatus == MicStatus.ASK) askForMic()
                         },
                         icon = { Icon(painterResource(t.icon), contentDescription = null) },
                         label = { Text(t.label, fontSize = 14.sp) },
@@ -110,8 +143,8 @@ private fun PocketStudioApp() {
         ) {
             when (tab) {
                 Tab.METRONOME -> MetronomeScreen()
-                Tab.TUNER -> TunerScreen(micAllowed, askForMic)
-                Tab.METER -> MeterScreen(micAllowed, askForMic)
+                Tab.TUNER -> TunerScreen(micStatus, askForMic)
+                Tab.METER -> MeterScreen(micStatus, askForMic)
             }
         }
     }

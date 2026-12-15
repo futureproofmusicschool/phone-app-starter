@@ -325,3 +325,81 @@ func noise(count: Int, level: Double, seed: UInt64) -> [Float] {
         #expect(t.tap(at: 0.1) == 300)
     }
 }
+
+// MARK: - Audio routing decisions
+
+@Suite struct AudioRoutingPolicyTests {
+    func tunerReady() -> AudioRoutingPolicy {
+        var p = AudioRoutingPolicy()
+        p.micAllowed = true
+        p.micWanted = .tuner
+        return p
+    }
+
+    @Test func micOnlyWhenAllowedWantedAndInFront() {
+        var p = tunerReady()
+        #expect(p.micToRun == .tuner)
+        #expect(p.session(current: .off) == .measurement)
+        p.inForeground = false
+        #expect(p.micToRun == nil)
+        p.appBecameActive()
+        p.micAllowed = false
+        #expect(p.micToRun == nil)
+    }
+
+    @Test func interruptionLeavesSessionAlone() {
+        var p = tunerReady()
+        p.interruptionBegan(appWasSuspended: false)
+        #expect(p.micToRun == nil)
+        #expect(p.session(current: .measurement) == nil)
+        p.interruptionEnded()
+        #expect(p.session(current: .off) == .measurement)
+    }
+
+    @Test func stuckInterruptionClearedByStart() {
+        // The "ended" notice never arrives.
+        var p = AudioRoutingPolicy()
+        p.interruptionBegan(appWasSuspended: false)
+        #expect(p.session(current: .off) == nil)
+        p.userPressedStart()
+        p.metronomePlaying = true
+        #expect(!p.interrupted)
+        #expect(p.session(current: .off) == .playback)
+    }
+
+    @Test func stuckInterruptionClearedWhenAppComesBack() {
+        var p = tunerReady()
+        p.interruptionBegan(appWasSuspended: false)
+        p.inForeground = false
+        p.appBecameActive()
+        #expect(!p.interrupted)
+        #expect(p.micToRun == .tuner)
+    }
+
+    @Test func suspendedNoticeIsNotAnInterruption() {
+        var p = tunerReady()
+        p.interruptionBegan(appWasSuspended: true)
+        #expect(!p.interrupted)
+        #expect(p.micToRun == .tuner)
+    }
+
+    @Test func metronomeKeepsTheMicSessionAfterLeavingTheTuner() {
+        var p = tunerReady()
+        p.metronomePlaying = true
+        #expect(p.session(current: .playback) == .measurement)
+        p.micWanted = nil
+        // Staying put avoids an engine rebuild that would restart the bar.
+        #expect(p.session(current: .measurement) == .measurement)
+        #expect(p.micToRun == nil)
+        p.metronomePlaying = false
+        #expect(p.session(current: .measurement) == .off)
+    }
+
+    @Test func metronomeAloneUsesPlayback() {
+        var p = AudioRoutingPolicy()
+        p.metronomePlaying = true
+        #expect(p.session(current: .off) == .playback)
+        p.inForeground = false
+        #expect(p.session(current: .playback) == .playback)
+    }
+}

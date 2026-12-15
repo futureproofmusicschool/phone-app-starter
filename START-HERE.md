@@ -32,6 +32,24 @@ Ask these one at a time:
 
 1. "What kind of phone do you have: iPhone or Android?"
 2. "What computer will you use: a Mac or a Windows PC?"
+3. If they will use a Mac for the iPhone app: "Which macOS version is on
+   your Mac? Click the Apple menu at the top left, then About This Mac,
+   and tell me the name and number you see."
+
+Check the answers against these minimums before going further:
+
+- **Mac for the iPhone app:** it must run the current Xcode. In December
+  2026 that is Xcode 27.3, which needs **macOS Tahoe 26.6 or later**.
+  These numbers change a few times a year, so check Apple's page
+  developer.apple.com/xcode/system-requirements for the current ones. If
+  their Mac is older, first ask whether it can update (Apple menu, System
+  Settings, General, Software Update). If it cannot, say so kindly and
+  offer the Android version or skipping the phone app part for now.
+- **iPhone:** iOS 17 or later (Settings, General, About, iOS Version).
+- **Android phone:** Android 8.0 or later (Settings, About phone, Android
+  version).
+- **Disk space:** about 40 GB free for the iPhone path, about 15 GB for the
+  Android path.
 
 Then pick the path:
 
@@ -81,6 +99,12 @@ Rules for you when editing:
 - Keep the note on the Meter screen that phone readings are approximate
   and not for safety decisions.
 - Never put passwords, Apple ID details or signing files in the folder.
+- **Do not rename the Xcode project, its targets or its scheme**
+  (`PocketStudio`, `PocketStudioTests`), and **do not rename the Kotlin
+  package** (`com.example.pocketstudio`) or move its folders. Renaming them
+  breaks the build in ways a beginner cannot fix. To change what the
+  student sees, change the display name and the app ID only (sections 4.4
+  and 5.4).
 
 ## 4. iPhone path (needs a Mac)
 
@@ -91,11 +115,10 @@ big download, several gigabytes, and with the iPhone parts it needs about
 40 GB of free disk space. It can take an hour or more on a slow
 connection." Check current sizes on the Mac App Store page if they ask.
 
-1. Open the App Store on the Mac, search for Xcode, click Get.
+1. Open the App Store on the Mac, search for Xcode, click Get. If the App
+   Store says the Mac is too old, go back to the minimums in section 2.
 2. Open Xcode once it is installed. If it asks to install extra components
    or the iOS platform, say yes. This is another few gigabytes.
-3. This project needs Xcode 16 or newer. If the Mac is too old for a
-   current Xcode, tell them honestly and offer the Android path.
 
 ### 4.2 Open the project
 
@@ -140,14 +163,25 @@ To change the name under the icon, edit `CFBundleDisplayName` in
    confirm. The Developer Mode option only shows up after the phone has
    been connected to Xcode once.
 5. In Xcode's device menu, pick their iPhone, then click Play.
+   - The first time a phone is used, Xcode spends a while "preparing" it
+     (copying files it needs for debugging). This can take several minutes,
+     sometimes longer on a slow cable. Tell them it is normal and to wait.
+   - The first build may show a Mac password box saying codesign wants to
+     use a key in their keychain. Tell them to type their Mac login
+     password and click "Always Allow", so it does not ask every time.
 6. The first time, the phone may say "Untrusted Developer". On the phone:
    Settings, General, VPN & Device Management, tap their Apple ID, Trust.
    Then click Play again.
 
-Tell them about the 7-day limit: with a free Apple ID, the app stops
-opening after 7 days. To fix it, connect the phone and click Play again.
-A paid Apple Developer account (yearly fee) removes this limit and is only
-needed to share on the App Store or TestFlight.
+Tell them about the limits of a free Apple ID:
+
+- The app stops opening after 7 days. To fix it, connect the phone and
+  click Play again.
+- Only a few apps signed this way can be on one phone at once (three at
+  the time of writing), and only a small number of new app IDs can be
+  created per week. Changing the app ID again and again uses these up.
+- A paid Apple Developer account (yearly fee) removes these limits. It is
+  only needed to share on the App Store or TestFlight.
 
 ## 5. Android path (Mac or Windows)
 
@@ -189,9 +223,11 @@ To change the name under the icon, edit `app_name` in
 ### 5.5 Run on their own Android phone
 
 1. On the phone: Settings, About phone, tap "Build number" seven times
-   until it says they are a developer. (On some brands it is under
-   Software information.)
-2. Settings, System, Developer options, switch on "USB debugging".
+   until it says they are a developer. On Samsung phones: Settings, About
+   phone, Software information, then tap "Build number" seven times.
+2. Switch on "USB debugging" in Developer options. On most phones that is
+   Settings, System, Developer options. On Samsung phones, Developer
+   options appears at the very bottom of the main Settings list.
 3. Connect the phone with a cable that carries data (some charging cables
    do not). Tap Allow on the phone when it asks about USB debugging.
 4. Pick the phone in Android Studio's device menu and click Run.
@@ -206,6 +242,18 @@ When it finishes, click "locate". The file is
 `android/app/build/outputs/apk/debug/app-debug.apk`. They can send it to a
 friend, who opens it on their phone and allows "install unknown apps"
 when asked. This is a test build, fine for friends, not for the Play Store.
+
+Be honest about a change Google is making. Under "Android developer
+verification", Google is starting to require that apps come from a
+registered, identity-verified developer before certified Android phones
+will install them. As of December 2026 this only applies to apps from
+certain app stores in a few countries, and sideloaded files like this APK
+are not affected yet, but Google says it will expand globally in 2027.
+Installing straight from Android Studio over USB keeps working without
+registration. For sharing with friends later, Google offers free "limited
+distribution" accounts for students and hobbyists (up to 50 devices, no
+ID or fee). Check developer.android.com/developer-verification for the
+current rules before promising anything.
 
 ## 6. Making changes
 
@@ -264,6 +312,7 @@ Offer two or three of these if they are not sure what to make:
 | iPhone: "Developer Mode disabled" or the phone is greyed out in Xcode | Turn on Developer Mode (section 4.5 step 4) and restart the phone. |
 | Xcode: the iOS platform or simulator is "not installed" | Xcode, Settings, Components, then download the iOS platform. |
 | The app stopped opening on the iPhone after a week | Free signing lasts 7 days. Connect the phone and click Play again. |
+| Android Studio says the project needs a newer version of Android Studio or of the Android Gradle plugin | Their Android Studio is too old for this project. Update it: Help, Check for Updates (on a Mac: Android Studio menu, Check for Updates), or download the latest stable version from developer.android.com/studio. Do not change the project's version numbers to suit an old Android Studio. |
 | Android Studio: "SDK location not found" | They opened the wrong folder. Open the `android` folder (section 5.2). Android Studio then fixes it by itself. |
 | Android Studio: Gradle sync failed with a Java or JDK error | Settings, Build, Execution, Deployment, Build Tools, Gradle, and set Gradle JDK to the one bundled with Android Studio ("jbr"). |
 | Android Studio: "Failed to find target" or missing platform | Click the "Install" link in the error, or open Tools, SDK Manager and install the platform it names. |

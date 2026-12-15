@@ -13,7 +13,7 @@ import Observation
 @MainActor
 @Observable
 final class MicEngine {
-    enum Mode { case tuner, meter }
+    typealias Mode = MicUse
 
     // Tuner output
     private(set) var pitch: PitchResult?

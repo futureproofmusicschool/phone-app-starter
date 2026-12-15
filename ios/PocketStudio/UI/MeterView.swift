@@ -14,6 +14,8 @@ struct MeterView: View {
             VStack(spacing: 20) {
                 if permission == .denied {
                     MicDeniedNotice()
+                } else if mic.startFailed {
+                    MicStartFailedNotice()
                 }
                 levelDisplay
                 LevelBar(level: mic.levelDB, peak: mic.peakDB)
