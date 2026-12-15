@@ -66,9 +66,8 @@ What you need:
   samples so it never drifts. Clicks are rendered inside the audio stream,
   not by UI timers.
 - **Tests** run without a phone. iPhone: `scripts/test-ios-dsp.sh` (runs
-  `swift test` on the small package in `ios/DSPTestPackage`, whose sources
-  are links to the app's DSP and test folders; it also works with only the
-  Command Line Tools) or
+  `swift test` on copies of the app's DSP and test files, in
+  `ios/DSPTestPackage`; it also works with only the Command Line Tools) or
   Product, Test in Xcode. Android: `./gradlew testDebugUnitTest` in
   `android/`. Both check pitch within 3 cents (41.2 Hz to 1200 Hz with
   harmonics, a weak fundamental and light noise), no note for silence and
